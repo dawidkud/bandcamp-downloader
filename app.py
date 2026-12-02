@@ -1031,11 +1031,18 @@ COLLECTION_START_TOKEN = "9999999999::a::"
 # of this feature, so it is preferred; the rest are fallbacks for releases that
 # were not sold in lossless.
 PURCHASE_FORMAT = os.environ.get("PURCHASE_FORMAT", "flac").strip().lower()
-PURCHASE_FORMAT_ORDER = ("flac", "wav", "alac", "aiff", "mp3-320", "mp3-v0", "aac-hi", "mp3-128")
+PURCHASE_FORMAT_ORDER = (
+    "flac", "wav", "alac", "aiff", "aiff-lossless",
+    "mp3-320", "mp3-v0", "aac-hi", "vorbis", "mp3-128",
+)
 
 FAN_ID_RE = re.compile(r'"fan_id"\s*:\s*(\d+)')
 DATA_BLOB_RE = re.compile(r'data-blob="(.*?)"\s*>', re.DOTALL)
-BCBITS_DOWNLOAD_RE = re.compile(r'https://[^"\'\s<>\\]+bcbits\.com/download[^"\'\s<>\\]*')
+# Download links point at popplers5.bandcamp.com/download/album?enc=... and
+# redirect to *.bcbits.com, so match both hosts, not just bcbits.
+DOWNLOAD_LINK_RE = re.compile(
+    r'https://[^"\'\s<>\\]*(?:bandcamp\.com|bcbits\.com)/download[^"\'\s<>\\]*'
+)
 
 COLLECTION_LOCK = threading.Lock()
 
@@ -1272,8 +1279,8 @@ def sync_collection() -> dict:
 
 
 KNOWN_FORMAT_LABELS = {
-    "flac", "wav", "alac", "aiff", "mp3-320", "mp3-v0", "mp3-128",
-    "aac-hi", "aac", "mp3", "ogg", "opus", "original", "zip",
+    "flac", "wav", "alac", "aiff", "aiff-lossless", "mp3-320", "mp3-v0", "mp3-128",
+    "aac-hi", "aac", "mp3", "ogg", "opus", "vorbis", "original", "zip",
 }
 
 
@@ -1288,7 +1295,7 @@ def walk_for_format_urls(node, found: dict[str, str], label: str | None = None) 
         explicit = node.get("format") or node.get("encoding")
         fmt = explicit if isinstance(explicit, str) else label
         url = node.get("url") or node.get("download_url") or node.get("href")
-        if isinstance(fmt, str) and isinstance(url, str) and "bcbits.com" in url:
+        if isinstance(fmt, str) and isinstance(url, str) and DOWNLOAD_LINK_RE.match(url):
             found.setdefault(fmt.strip().lower(), html.unescape(url))
         for key, value in node.items():
             child_label = key if isinstance(key, str) and key.lower() in KNOWN_FORMAT_LABELS else None
@@ -1298,7 +1305,7 @@ def walk_for_format_urls(node, found: dict[str, str], label: str | None = None) 
             walk_for_format_urls(value, found, label)
     elif isinstance(node, str):
         hint = label if label in KNOWN_FORMAT_LABELS else "original"
-        for url in BCBITS_DOWNLOAD_RE.findall(node):
+        for url in DOWNLOAD_LINK_RE.findall(node):
             found.setdefault(hint, html.unescape(url))
 
 
@@ -1316,7 +1323,7 @@ def resolve_purchase_formats(opener: OpenerDirector, redownload_url: str) -> dic
         walk_for_format_urls(blob, found)
 
     if not found:
-        for url in BCBITS_DOWNLOAD_RE.findall(page):
+        for url in DOWNLOAD_LINK_RE.findall(page):
             found.setdefault("original", html.unescape(url))
 
     return found

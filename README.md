@@ -111,8 +111,11 @@ you can archive the releases you own in their real lossless formats.
   of the redownload page, picks the best available format, streams the zip and
   unpacks it into `DOWNLOAD_ROOT/Artist - Album/`.
 
-Format preference is FLAC, then WAV, ALAC, AIFF, MP3 320, MP3 V0, AAC, MP3 128.
-Override the first choice with `PURCHASE_FORMAT` (for example `PURCHASE_FORMAT=wav`).
+Format preference is FLAC, then WAV, ALAC, AIFF, MP3 320, MP3 V0, AAC, Vorbis,
+MP3 128. Override the first choice with `PURCHASE_FORMAT` (for example
+`PURCHASE_FORMAT=wav`). The links Bandcamp hands out live on
+`popplers5.bandcamp.com` and redirect to `bcbits.com`, so the parser accepts both
+hosts.
 
 This path is separate from the yt-dlp queue on purpose: a purchase is one zip
 per release, not one stream per track. Both kinds share the same task list,
