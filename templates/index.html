@@ -12,7 +12,7 @@
       x-data="archiver()" x-init="init()" :class="theme">
 <div class="mx-auto max-w-4xl px-4 py-8" :class="player.open ? 'pb-48' : ''">
 
-    <header class="mb-10 flex flex-wrap items-center justify-between gap-4">
+    <header class="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div class="flex items-center gap-3">
             <div class="rounded-lg bg-indigo-600 p-2 shadow-lg glow-accent transition-colors duration-500" aria-hidden="true">
                 <svg class="h-7 w-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
@@ -42,7 +42,6 @@
                     </span>
                     <span x-text="lang === 'pl' ? `${newReleasesCount()} nowych` : `${newReleasesCount()} new`"></span>
                 </div>
-                <!-- Hover popup -->
                 <div class="absolute right-0 top-full mt-2 w-64 glass-card rounded-xl p-3 shadow-2xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-[60] origin-top-right">
                     <p class="mb-2 text-xs font-semibold text-zinc-200" x-text="lang === 'pl' ? 'Nowe wydania:' : 'New releases:'"></p>
                     <ul class="space-y-1.5">
@@ -55,13 +54,59 @@
                     </ul>
                 </div>
             </div>
-                <button @click="toggleLang()" class="text-xs font-medium text-zinc-400 hover:text-indigo-400" x-text="lang === 'en' ? 'PL' : 'EN'"></button>
+            <button @click="toggleLang()" class="text-xs font-medium text-zinc-400 hover:text-indigo-400" x-text="lang === 'en' ? 'PL' : 'EN'"></button>
             <span class="inline-flex items-center gap-2 rounded-full border border-zinc-700 bg-zinc-800/60 px-3 py-1.5 text-xs font-medium text-zinc-300">
                 <span class="h-2 w-2 rounded-full" :class="health.online ? 'bg-emerald-400' : 'bg-red-400'" aria-hidden="true"></span>
                 <span x-text="health.online ? t('service.online') : t('service.offline')">Checking…</span>
             </span>
         </div>
     </header>
+
+    <nav class="mb-4 flex flex-wrap gap-2" aria-label="Sections">
+        <template x-for="item in navItems()" :key="item.id">
+            <button type="button" @click="go(item.id)"
+                    :aria-current="view === item.id ? 'page' : undefined"
+                    class="rounded-full px-4 py-2 text-sm font-medium transition"
+                    :class="view === item.id
+                        ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/20'
+                        : 'border border-zinc-700/80 bg-zinc-900/40 text-zinc-300 hover:border-zinc-600 hover:text-zinc-100'">
+                <span x-text="item.label"></span>
+                <span x-show="item.id === 'purchases' && collection.count" x-cloak class="ml-1 text-xs opacity-75" x-text="collection.count"></span>
+                <span x-show="item.id === 'labels' && labels.length" x-cloak class="ml-1 text-xs opacity-75" x-text="labels.length"></span>
+                <span x-show="item.id === 'library' && library.length" x-cloak class="ml-1 text-xs opacity-75" x-text="library.length"></span>
+            </button>
+        </template>
+    </nav>
+
+    <div class="mb-8 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <button type="button" @click="go('download')" class="glass-card group rounded-2xl p-4 text-left transition hover:border-zinc-600"
+                :class="view === 'download' ? 'ring-1 ring-indigo-500/50' : ''">
+            <p class="text-xs font-semibold uppercase tracking-wider text-zinc-400" x-text="t('nav.download')"></p>
+            <p class="mt-2 text-2xl font-semibold text-zinc-100" x-text="activeTasksCount()"></p>
+            <p class="mt-1 text-xs text-zinc-400" x-text="activeTasksCount() ? (lang === 'pl' ? 'Aktywne zadania' : 'Active tasks') : t('tile.download')"></p>
+        </button>
+
+        <button type="button" @click="go('purchases')" class="glass-card group rounded-2xl p-4 text-left transition hover:border-zinc-600"
+                :class="view === 'purchases' ? 'ring-1 ring-sky-500/50' : ''">
+            <p class="text-xs font-semibold uppercase tracking-wider text-zinc-400" x-text="t('nav.purchased')"></p>
+            <p class="mt-2 text-2xl font-semibold text-zinc-100" x-text="collection.count || '—'"></p>
+            <p class="mt-1 text-xs text-zinc-400" x-text="collection.count ? `${collection.downloaded_count}/${collection.count} ${lang === 'pl' ? 'pobrane' : 'downloaded'}` : t('tile.purchased')"></p>
+        </button>
+
+        <button type="button" @click="go('labels')" class="glass-card group rounded-2xl p-4 text-left transition hover:border-zinc-600"
+                :class="view === 'labels' ? 'ring-1 ring-fuchsia-500/50' : ''">
+            <p class="text-xs font-semibold uppercase tracking-wider text-zinc-400" x-text="t('nav.labels')"></p>
+            <p class="mt-2 text-2xl font-semibold text-zinc-100" x-text="labels.length || '—'"></p>
+            <p class="mt-1 text-xs text-zinc-400" x-text="labels.length ? (newReleasesCount() ? `${newReleasesCount()} ${lang === 'pl' ? 'nowych wydań' : 'new releases'}` : t('tile.labels')) : t('tile.labels')"></p>
+        </button>
+
+        <button type="button" @click="go('library')" class="glass-card group rounded-2xl p-4 text-left transition hover:border-zinc-600"
+                :class="view === 'library' ? 'ring-1 ring-emerald-500/50' : ''">
+            <p class="text-xs font-semibold uppercase tracking-wider text-zinc-400" x-text="t('nav.library')"></p>
+            <p class="mt-2 text-2xl font-semibold text-zinc-100" x-text="library.length || '—'"></p>
+            <p class="mt-1 text-xs text-zinc-400" x-text="library.length ? `${library.length} ${lang === 'pl' ? 'albumów' : 'albums'} · ${formatBytes(libraryTotal())}` : t('tile.library')"></p>
+        </button>
+    </div>
 
     <!-- New download -->
     <section class="glass-card mb-8 rounded-2xl p-6 shadow-2xl" aria-labelledby="new-download-heading">
@@ -164,8 +209,8 @@
                                 class="font-medium text-indigo-300 hover:text-indigo-200" x-text="lang === 'pl' ? 'Ponów' : 'Retry'">Retry</button>
                         <button type="button" x-show="!isBusy(task)" @click="dismiss(task)"
                                 class="font-medium text-zinc-400 hover:text-zinc-200" x-text="lang === 'pl' ? 'Usuń' : 'Dismiss'">Dismiss</button>
-                        <a x-show="task.status === 'completed'" :href="'#library'" @click="expandLibrary()"
-                           class="ml-auto font-medium text-emerald-300 hover:text-emerald-200" x-text="lang === 'pl' ? 'Zobacz w bibliotece' : 'View in library'">View in library</a>
+                        <button type="button" x-show="task.status === 'completed'" @click="go('library')"
+                           class="ml-auto font-medium text-emerald-300 hover:text-emerald-200" x-text="lang === 'pl' ? 'Zobacz w bibliotece' : 'View in library'">View in library</button>
                     </div>
                 </li>
             </template>
@@ -196,9 +241,10 @@
             </div>
         </div>
     </section>
+    </div>
 
     <!-- Labels -->
-    <section id="labels" class="mb-10" aria-labelledby="labels-heading">
+    <section id="labels" class="mb-10" x-show="view === 'labels'" x-cloak aria-labelledby="labels-heading">
         <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
             <h2 id="labels-heading" class="flex items-center gap-2 text-lg font-semibold">
                 <svg class="h-5 w-5 text-fuchsia-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
@@ -284,7 +330,7 @@
 
                     <!-- grid -->
                     <div x-show="labelViewFor(label.slug) === 'grid'" x-cloak
-                         class="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
+                         class="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">
                         <template x-for="release in visibleReleases(label)" :key="release.id">
                             <div class="group relative">
                                 <a :href="release.url" target="_blank" rel="noopener noreferrer"
@@ -390,7 +436,7 @@
     </section>
 
     <!-- Purchased collection -->
-    <section id="purchases" class="mb-10" aria-labelledby="purchases-heading">
+    <section id="purchases" class="mb-10" x-show="view === 'purchases'" x-cloak aria-labelledby="purchases-heading">
         <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
             <h2 id="purchases-heading" class="flex items-center gap-2 text-lg font-semibold">
                 <svg class="h-5 w-5 text-sky-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12v8H4v-8"/><path d="M2 7h20v5H2z"/><path d="M12 22V7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7Z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7Z"/></svg>
@@ -427,7 +473,7 @@
             <p class="mb-4 text-xs text-zinc-400"
                x-text="`${collection.downloaded_count} downloaded · ${collection.count - collection.downloaded_count} not downloaded · synced ${ageLabel(collection.synced_at)}`"></p>
 
-            <div class="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+            <div class="grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-6">
                 <template x-for="item in visiblePurchases()" :key="item.key">
                     <div class="group flex flex-col overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900/60">
                         <div class="relative aspect-square overflow-hidden bg-zinc-800">
@@ -470,7 +516,7 @@
     </section>
 
     <!-- Library -->
-    <section id="library" aria-labelledby="library-heading">
+    <section id="library" x-show="view === 'library'" x-cloak aria-labelledby="library-heading">
         <div class="mb-4 flex items-center justify-between">
             <h2 id="library-heading" class="flex items-center gap-2 text-lg font-semibold">
                 <svg class="h-5 w-5 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
@@ -697,6 +743,14 @@
             'folder.optional': '(optional)',
             'queue.title': 'Download queue',
             'queue.clear': 'Clear finished',
+            'nav.download': 'Download',
+            'nav.purchased': 'Purchased',
+            'nav.labels': 'Labels',
+            'nav.library': 'Library',
+            'tile.download': 'Paste a link and start a download',
+            'tile.purchased': 'Your Bandcamp purchases',
+            'tile.labels': 'Watched labels and artists',
+            'tile.library': 'Downloaded music on disk',
             'storage.title': 'Storage',
             'labels.title': 'Labels',
             'labels.refresh': 'Refresh all',
@@ -730,6 +784,14 @@
             'folder.optional': '(opcjonalnie)',
             'queue.title': 'Kolejka pobierania',
             'queue.clear': 'Wyczyść ukończone',
+            'nav.download': 'Pobieranie',
+            'nav.purchased': 'Zakupy',
+            'nav.labels': 'Wytwórnie',
+            'nav.library': 'Biblioteka',
+            'tile.download': 'Wklej link i rozpocznij pobieranie',
+            'tile.purchased': 'Twoje zakupy na Bandcamp',
+            'tile.labels': 'Obserwowane wytwórnie i artyści',
+            'tile.library': 'Pobrana muzyka na dysku',
             'storage.title': 'Pamięć masowa',
             'labels.title': 'Wytwórnie i Artyści',
             'labels.refresh': 'Odśwież wszystko',
@@ -760,8 +822,21 @@
         return {
             formats: FORMATS,
             lang: localStorage.getItem('lang') || 'en',
+            view: localStorage.getItem('view') || 'download',
             t(key) { return TRANSLATIONS[this.lang][key] || key; },
             toggleLang() { this.lang = this.lang === 'en' ? 'pl' : 'en'; localStorage.setItem('lang', this.lang); },
+            go(view) {
+                this.view = view;
+                localStorage.setItem('view', view);
+            },
+            navItems() {
+                return [
+                    { id: 'download', label: this.t('nav.download') },
+                    { id: 'purchases', label: this.t('nav.purchased') },
+                    { id: 'labels', label: this.t('nav.labels') },
+                    { id: 'library', label: this.t('nav.library') }
+                ];
+            },
             form: { url: '', format: 'original', folder: '' },
             loading: false,
             formError: '',
@@ -1067,6 +1142,10 @@
                 return this.library.reduce((sum, album) => sum + (album.total_size || 0), 0);
             },
 
+            activeTasksCount() {
+                return this.tasks.filter(t => this.isBusy(t)).length;
+            },
+
             newReleasesCount() {
                 return this.labels.reduce((sum, label) => sum + (label.new_count || 0), 0);
             },
@@ -1285,10 +1364,6 @@
 
             canRetry(task) {
                 return ['failed', 'cancelled'].includes(task.status);
-            },
-
-            expandLibrary() {
-                this.$nextTick(() => document.getElementById('library')?.scrollIntoView({ behavior: 'smooth' }));
             },
 
             subtitle(task) {
