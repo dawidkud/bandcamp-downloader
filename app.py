@@ -24,7 +24,7 @@ import zipfile
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Iterable, Literal
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 from urllib.request import OpenerDirector
 from urllib.request import Request as UrlRequest
 from urllib.request import HTTPCookieProcessor, build_opener, urlopen
@@ -72,7 +72,7 @@ TASK_RETENTION = max(60, int(os.environ.get("TASK_RETENTION_HOURS", "24")) * 360
 APP_USER = os.environ.get("APP_USERNAME", "bandcamp")
 APP_PASSWORD = os.environ.get("APP_PASSWORD", "").strip()
 
-AUDIO_EXTS = {".mp3", ".flac", ".wav", ".m4a", ".aac", ".ogg", ".opus"}
+AUDIO_EXTS = {".mp3", ".flac", ".wav", ".m4a", ".aiff", ".aif", ".aac", ".ogg", ".opus"}
 ART_EXTS = {".jpg", ".jpeg", ".png", ".webp"}
 
 # Bandcamp free streams are ~128 kbps MP3. Re-encoding cannot add information,
@@ -1341,6 +1341,41 @@ def choose_format(formats: dict[str, str]) -> tuple[str, str]:
     return name, formats[name]
 
 
+def disposition_filename(header: str) -> str:
+    """Pull a filename out of Content-Disposition, preferring RFC 5987 form."""
+    if not header:
+        return ""
+    extended = re.search(r"filename\*=UTF-8''([^;]+)", header, re.IGNORECASE)
+    candidate = extended.group(1) if extended else ""
+    if not candidate:
+        plain = re.search(r'filename="?([^";]+)"?', header, re.IGNORECASE)
+        candidate = plain.group(1) if plain else ""
+    candidate = unquote(candidate).strip()
+    return Path(candidate.replace("\\", "/")).name
+
+
+def sniff_audio_suffix(path: Path) -> str:
+    """Bandcamp sometimes streams a bare audio file with no extension."""
+    try:
+        with path.open("rb") as handle:
+            head = handle.read(12)
+    except OSError:
+        return ".audio"
+    if head[:4] == b"fLaC":
+        return ".flac"
+    if head[:4] == b"RIFF" and head[8:12] == b"WAVE":
+        return ".wav"
+    if head[:4] == b"FORM" and head[8:12] in (b"AIFF", b"AIFC"):
+        return ".aiff"
+    if head[:4] == b"OggS":
+        return ".ogg"
+    if head[4:8] == b"ftyp":
+        return ".m4a"
+    if head[:3] == b"ID3" or head[:2] in (b"\xff\xfb", b"\xff\xf3", b"\xff\xf2"):
+        return ".mp3"
+    return ".audio"
+
+
 def safe_extract(archive: zipfile.ZipFile, target: Path) -> int:
     """Unpack a Bandcamp zip, ignoring absolute paths and ../ escapes."""
     safe: list[tuple[zipfile.ZipInfo, str]] = []
@@ -1399,13 +1434,15 @@ def run_purchase_download(task_id: str, item: dict) -> None:
                 task["artist"] = artist
                 task["format"] = fmt_name
 
-        handle, temp_name = tempfile.mkstemp(prefix="bandcamp-purchase-", suffix=".zip")
+        handle, temp_name = tempfile.mkstemp(prefix="bandcamp-purchase-", suffix=".bin")
         os.close(handle)
         archive_path = Path(temp_name)
         try:
             request = UrlRequest(fmt_url, headers={"Accept": "*/*"})
+            delivered_as = ""
             with opener.open(request, timeout=60) as response, archive_path.open("wb") as handle:
                 total = int(response.headers.get("Content-Length") or 0)
+                delivered_as = disposition_filename(response.headers.get("Content-Disposition") or "")
                 done = 0
                 while True:
                     with LOCK:
@@ -1433,8 +1470,16 @@ def run_purchase_download(task_id: str, item: dict) -> None:
                 with zipfile.ZipFile(archive_path) as archive:
                     count = safe_extract(archive, output_dir)
             else:
+                # A single-track purchase arrives as one audio file, not a zip.
+                suffix = Path(delivered_as).suffix.lower()
+                if suffix not in AUDIO_EXTS:
+                    suffix = sniff_audio_suffix(archive_path)
+                stem = f"{artist} - {album}".strip(" -") or Path(delivered_as).stem.strip()
+                stem = re.sub(r'[\\/:*?"<>|]+', "-", stem).strip()[:120] or "track"
+                target_path = output_dir / f"{stem}{suffix}"
+                shutil.move(str(archive_path), target_path)
+                target_path.chmod(0o644)
                 count = 1
-                shutil.copyfile(archive_path, output_dir / f"{album}.audio")
         finally:
             archive_path.unlink(missing_ok=True)
 

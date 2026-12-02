@@ -19,7 +19,8 @@ Your own Bandcamp library, not just other people's labels.
 - **Lossless downloads of what you own.** The app follows the purchase's
   redownload link, reads the per-format URLs from the redownload page, and
   unpacks the zip into the library. Format preference is FLAC → WAV → ALAC →
-  AIFF → MP3 320 → MP3 V0 → AAC → MP3 128, overridable with `PURCHASE_FORMAT`.
+  AIFF → MP3 320 → MP3 V0 → AAC → Vorbis → MP3 128, overridable with
+  `PURCHASE_FORMAT`.
 - Purchased downloads run as their own task kind. They share the queue,
   progress, cancel and retry with yt-dlp downloads, and retry knows to go back
   through the purchase path.
@@ -31,6 +32,12 @@ Your own Bandcamp library, not just other people's labels.
 - Unpacking a Bandcamp zip no longer nests the album folder twice; the wrapper
   directory Bandcamp adds is stripped.
 - Zip extraction ignores absolute paths and `..` entries.
+- Download links are found on `popplers5.bandcamp.com` as well as `bcbits.com`,
+  and the `aiff-lossless` and `vorbis` labels are understood. Without this the
+  redownload page parsed to nothing and every purchase failed.
+- A single-track purchase that arrives as a bare audio file keeps its real
+  extension, sniffed from the response or the file header, instead of being
+  saved as `.audio`.
 
 ## 1.2 — 2026-11-13
 
