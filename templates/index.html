@@ -389,6 +389,86 @@
         </div>
     </section>
 
+    <!-- Purchased collection -->
+    <section id="purchases" class="mb-10" aria-labelledby="purchases-heading">
+        <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <h2 id="purchases-heading" class="flex items-center gap-2 text-lg font-semibold">
+                <svg class="h-5 w-5 text-sky-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12v8H4v-8"/><path d="M2 7h20v5H2z"/><path d="M12 22V7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7Z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7Z"/></svg>
+                <span x-text="t('collection.title')">Purchased</span>
+                <span x-show="collection.items.length" x-cloak
+                      class="rounded-full bg-sky-500/15 px-2 py-0.5 text-xs font-semibold text-sky-300"
+                      x-text="collection.items.length"></span>
+            </h2>
+            <div class="flex items-center gap-3">
+                <input type="search" x-model="collection.filter" autocomplete="off" spellcheck="false"
+                       :aria-label="t('collection.search')" :placeholder="t('collection.search')"
+                       class="field w-44 text-xs sm:w-56" x-show="collection.items.length" x-cloak>
+                <button type="button" @click="syncCollection()" :disabled="collection.busy"
+                        class="text-xs font-medium text-zinc-400 underline-offset-2 hover:text-zinc-200 hover:underline disabled:opacity-50">
+                    <span x-text="collection.busy ? t('collection.syncing') : t('collection.sync')">Sync from Bandcamp</span>
+                </button>
+            </div>
+        </div>
+
+        <p x-show="!collection.auth" x-cloak
+           class="mb-3 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-200">
+            <span x-text="t('collection.noauth')">Add your Bandcamp session cookies to see what you have bought.</span>
+        </p>
+
+        <p x-show="collection.error" x-cloak role="alert"
+           class="mb-3 rounded-xl border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-200" x-text="collection.error"></p>
+
+        <p x-show="collection.auth && !collection.items.length && !collection.busy && !collection.error" x-cloak
+           class="glass-card rounded-2xl p-6 text-center text-sm text-zinc-400" x-text="t('collection.empty')">
+            No purchases loaded yet. Press “Sync from Bandcamp” to pull your collection.
+        </p>
+
+        <div x-show="collection.items.length > 0" x-cloak class="glass-card rounded-2xl p-4 sm:p-6">
+            <p class="mb-4 text-xs text-zinc-400"
+               x-text="`${collection.downloaded_count} downloaded · ${collection.count - collection.downloaded_count} not downloaded · synced ${ageLabel(collection.synced_at)}`"></p>
+
+            <div class="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+                <template x-for="item in visiblePurchases()" :key="item.key">
+                    <div class="group flex flex-col overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900/60">
+                        <div class="relative aspect-square overflow-hidden bg-zinc-800">
+                            <template x-if="item.cover">
+                                <img :src="item.cover" alt="" class="h-full w-full object-cover transition group-hover:scale-105" loading="lazy">
+                            </template>
+                            <template x-if="!item.cover">
+                                <div class="flex h-full w-full items-center justify-center text-zinc-600" aria-hidden="true">
+                                    <svg class="h-10 w-10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/></svg>
+                                </div>
+                            </template>
+                            <span x-show="item.downloaded" x-cloak
+                                  class="absolute left-2 top-2 rounded-full bg-emerald-500/90 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-950"
+                                  x-text="t('collection.downloaded')">Downloaded</span>
+                        </div>
+                        <div class="flex min-h-0 flex-1 flex-col gap-1 p-3">
+                            <p class="truncate text-xs font-medium text-zinc-300" x-text="item.artist"></p>
+                            <a :href="item.url" target="_blank" rel="noopener noreferrer"
+                               class="truncate text-sm font-semibold text-zinc-100 underline-offset-2 hover:underline"
+                               x-text="item.album || item.title"></a>
+                            <p class="text-[11px] text-zinc-500" x-text="item.purchased"></p>
+                            <button type="button" @click="downloadPurchase(item)"
+                                    :disabled="purchaseQueued(item)"
+                                    class="mt-2 rounded-lg bg-sky-500/15 px-2 py-1.5 text-xs font-semibold text-sky-300 transition hover:bg-sky-500/25 disabled:opacity-50"
+                                    :title="t('collection.download')">
+                                <span x-text="purchaseQueued(item) ? t('collection.queued') : t('collection.download')">Download</span>
+                            </button>
+                        </div>
+                    </div>
+                </template>
+            </div>
+
+            <div x-show="visiblePurchases().length < filteredPurchases().length" x-cloak class="mt-4 flex justify-center">
+                <button type="button" @click="collection.limit += 24"
+                        class="rounded-lg border border-zinc-700 px-3 py-1.5 text-xs font-medium text-zinc-300 hover:bg-zinc-800">
+                    <span x-text="`${t('collection.showmore')} (${visiblePurchases().length}/${filteredPurchases().length})`"></span>
+                </button>
+            </div>
+        </div>
+    </section>
+
     <!-- Library -->
     <section id="library" aria-labelledby="library-heading">
         <div class="mb-4 flex items-center justify-between">
@@ -625,6 +705,16 @@
             'labels.add': 'Add',
             'labels.adding': 'Adding…',
             'labels.empty': 'No labels watched yet. Paste a label or artist page above to browse its catalogue.',
+            'collection.title': 'Purchased',
+            'collection.sync': 'Sync from Bandcamp',
+            'collection.syncing': 'Syncing…',
+            'collection.empty': 'No purchases loaded yet. Press “Sync from Bandcamp” to pull your collection.',
+            'collection.noauth': 'Add your Bandcamp session cookies (data/cookies/cookies.txt) to see what you have bought.',
+            'collection.download': 'Download',
+            'collection.downloaded': 'Downloaded',
+            'collection.queued': 'Queued',
+            'collection.search': 'Search purchases',
+            'collection.showmore': 'Show more',
             'library.title': 'Library',
             'library.refresh': 'Refresh',
             'library.empty': 'Nothing downloaded yet.',
@@ -648,6 +738,16 @@
             'labels.add': 'Dodaj',
             'labels.adding': 'Dodawanie…',
             'labels.empty': 'Brak obserwowanych wytwórni. Wklej link powyżej, aby przeglądać katalog.',
+            'collection.title': 'Moje zakupy',
+            'collection.sync': 'Synchronizuj z Bandcamp',
+            'collection.syncing': 'Synchronizacja…',
+            'collection.empty': 'Brak wczytanych zakupów. Naciśnij „Synchronizuj z Bandcamp”, aby pobrać kolekcję.',
+            'collection.noauth': 'Dodaj ciasteczka sesji Bandcamp (data/cookies/cookies.txt), aby zobaczyć swoje zakupy.',
+            'collection.download': 'Pobierz',
+            'collection.downloaded': 'Pobrane',
+            'collection.queued': 'W kolejce',
+            'collection.search': 'Szukaj w zakupach',
+            'collection.showmore': 'Pokaż więcej',
             'library.title': 'Biblioteka',
             'library.refresh': 'Odśwież',
             'library.empty': 'Brak pobranych utworów.',
@@ -709,6 +809,18 @@
                 link.href = 'data:image/svg+xml,' + encodeURIComponent(svg);
             },
             tasks: [],
+            collection: {
+                auth: false,
+                synced_at: 0,
+                count: 0,
+                downloaded_count: 0,
+                items: [],
+                busy: false,
+                error: '',
+                filter: '',
+                limit: 24
+            },
+            collectionQueued: {},
             library: [],
             health: { online: false, version: '', download_root: '', max_concurrent: null, auth: false, disk: { total: 0, used: 0, free: 0, percent: 0 } },
             timer: null,
@@ -773,7 +885,98 @@
             },
 
             async refreshAll() {
-                await Promise.all([this.fetchHealth(), this.fetchTasks(), this.fetchLibrary(), this.fetchLabels()]);
+                await Promise.all([this.fetchHealth(), this.fetchTasks(), this.fetchLibrary(), this.fetchLabels(), this.fetchCollection()]);
+            },
+
+            async fetchCollection() {
+                try {
+                    const res = await fetch('/api/collection', { cache: 'no-store' });
+                    if (!res.ok) return;
+                    const data = await res.json();
+                    this.collection = {
+                        ...this.collection,
+                        auth: data.auth,
+                        synced_at: data.synced_at,
+                        count: data.count,
+                        downloaded_count: data.downloaded_count,
+                        items: data.items || []
+                    };
+                } catch (e) { /* transient */ }
+            },
+
+            async syncCollection() {
+                if (this.collection.busy) return;
+                this.collection.busy = true;
+                this.collection.error = '';
+                try {
+                    const res = await fetch('/api/collection/sync', { method: 'POST' });
+                    const body = await res.json().catch(() => ({}));
+                    if (!res.ok) {
+                        this.collection.error = typeof body.detail === 'string'
+                            ? body.detail
+                            : `Sync failed (${res.status})`;
+                        return;
+                    }
+                    this.collection = {
+                        ...this.collection,
+                        auth: true,
+                        synced_at: body.synced_at,
+                        count: body.count,
+                        downloaded_count: body.downloaded_count,
+                        items: body.items || []
+                    };
+                } catch (e) {
+                    this.collection.error = 'Could not reach the server: ' + e.message;
+                } finally {
+                    this.collection.busy = false;
+                }
+            },
+
+            filteredPurchases() {
+                const needle = (this.collection.filter || '').trim().toLowerCase();
+                if (!needle) return this.collection.items;
+                return this.collection.items.filter(item =>
+                    `${item.artist} ${item.album} ${item.title}`.toLowerCase().includes(needle)
+                );
+            },
+
+            visiblePurchases() {
+                return this.filteredPurchases().slice(0, this.collection.limit);
+            },
+
+            purchaseQueued(item) {
+                const taskId = this.collectionQueued[item.key];
+                if (!taskId) return false;
+                const task = this.tasks.find(t => t.id === taskId);
+                // The prune window drops finished tasks; treat a vanished task as done.
+                if (!task) return false;
+                return ['queued', 'downloading', 'processing'].includes(task.status);
+            },
+
+            async downloadPurchase(item) {
+                if (this.purchaseQueued(item)) return;
+                this.collection.error = '';
+                try {
+                    const res = await fetch('/api/collection/download', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ key: item.key })
+                    });
+                    if (!res.ok) {
+                        const body = await res.json().catch(() => ({}));
+                        this.collection.error = typeof body.detail === 'string'
+                            ? body.detail
+                            : `Could not queue ${item.album || item.title}`;
+                        return;
+                    }
+                    const data = await res.json().catch(() => ({}));
+                    if (data.task_id) {
+                        this.collectionQueued = { ...this.collectionQueued, [item.key]: data.task_id };
+                    }
+                    await this.fetchTasks();
+                } catch (e) {
+                    this.collection.error = 'Could not reach the server: ' + e.message;
+                }
             },
 
             async fetchHealth() {

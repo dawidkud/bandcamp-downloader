@@ -72,7 +72,7 @@ So the format selector is honest about what it can do:
 | WAV | Uncompressed. Very large, no cover art. |
 
 If you want real lossless, buy the album on Bandcamp and download it from your
-account.
+account — the **Purchased** section below automates exactly that.
 
 ## Cookies and paid downloads
 
@@ -95,6 +95,31 @@ Two limits worth knowing:
 - yt-dlp impersonates Chrome (`chrome-133:macos-15` via `curl_cffi`) because
   Bandcamp's bot checks reject a bare Python user agent. No headless browser is
   involved.
+
+## Purchased collection
+
+The **Purchased** section lists everything in your Bandcamp fan collection, so
+you can archive the releases you own in their real lossless formats.
+
+- **Sync from Bandcamp** calls the fan APIs (`api/fan/2/collection_summary` then
+  `api/fancollection/1/collection_items`) with your cookie jar, normalises the
+  collection and caches it in `DATA/collection.json`. Nothing is fetched until
+  you press the button.
+- Each tile is marked **Downloaded** when a folder with the same `Artist - Album`
+  name already exists under `DOWNLOAD_ROOT`.
+- **Download** uses the purchase's redownload link, reads the per-format URLs out
+  of the redownload page, picks the best available format, streams the zip and
+  unpacks it into `DOWNLOAD_ROOT/Artist - Album/`.
+
+Format preference is FLAC, then WAV, ALAC, AIFF, MP3 320, MP3 V0, AAC, MP3 128.
+Override the first choice with `PURCHASE_FORMAT` (for example `PURCHASE_FORMAT=wav`).
+
+This path is separate from the yt-dlp queue on purpose: a purchase is one zip
+per release, not one stream per track. Both kinds share the same task list,
+progress bar, cancel and retry.
+
+Without a cookie jar the section shows a hint instead of an error, and
+`POST /api/collection/sync` answers `401` with the path it expected.
 
 ## Library
 

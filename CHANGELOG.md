@@ -3,6 +3,35 @@
 All notable changes to this project are recorded here. The version is also
 served by `GET /api/health` and shown in the footer of the UI.
 
+## 1.3 — 2026-12-02
+
+Your own Bandcamp library, not just other people's labels.
+
+### Added
+
+- **Purchased collection.** A new section lists everything in your Bandcamp fan
+  collection: cover, artist, album, purchase date, and whether a matching
+  `Artist - Album` folder is already on disk.
+- **`GET /api/collection`** returns the cached collection plus auth and
+  downloaded counts. **`POST /api/collection/sync`** pulls it fresh from
+  Bandcamp using the cookie jar, and **`POST /api/collection/download`** queues
+  one release.
+- **Lossless downloads of what you own.** The app follows the purchase's
+  redownload link, reads the per-format URLs from the redownload page, and
+  unpacks the zip into the library. Format preference is FLAC → WAV → ALAC →
+  AIFF → MP3 320 → MP3 V0 → AAC → MP3 128, overridable with `PURCHASE_FORMAT`.
+- Purchased downloads run as their own task kind. They share the queue,
+  progress, cancel and retry with yt-dlp downloads, and retry knows to go back
+  through the purchase path.
+- Search box over the purchased list, and 24-at-a-time paging.
+- Polish strings for the whole section (`Moje zakupy`).
+
+### Fixed
+
+- Unpacking a Bandcamp zip no longer nests the album folder twice; the wrapper
+  directory Bandcamp adds is stripped.
+- Zip extraction ignores absolute paths and `..` entries.
+
 ## 1.2 — 2026-11-13
 
 Interface pass. The app had grown a lot of features that all looked the same;

@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import html
+import http.cookiejar
 import ipaddress
 import json
 import os
@@ -20,11 +21,13 @@ import threading
 import time
 import uuid
 import zipfile
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Iterable, Literal
 from urllib.parse import urlparse
+from urllib.request import OpenerDirector
 from urllib.request import Request as UrlRequest
-from urllib.request import urlopen
+from urllib.request import HTTPCookieProcessor, build_opener, urlopen
 
 import yt_dlp
 from yt_dlp.networking.impersonate import ImpersonateTarget
@@ -43,7 +46,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 
 BASE_DIR = Path(__file__).resolve().parent
 
-VERSION = "1.2"
+VERSION = "1.3"
 AUTO_DOWNLOAD_ENABLED = os.environ.get("AUTO_DOWNLOAD", "false").lower() == "true"
 CHECK_INTERVAL = int(os.environ.get("CHECK_INTERVAL", "21600"))
 
@@ -467,6 +470,7 @@ def create_task(url: str, fmt: str, folder: str) -> dict:
         "eta": None,
         "files_done": 0,
         "files_total": 0,
+        "kind": "ytdlp",
         "created": now,
         "created_iso": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(now)),
         "finished_at": 0.0,
@@ -576,6 +580,24 @@ async def retry_task(task_id: str, background_tasks: BackgroundTasks):
             raise HTTPException(status_code=404, detail="Unknown task")
         if original["status"] not in ("failed", "cancelled"):
             raise HTTPException(status_code=409, detail="Task has not finished")
+
+    if original.get("kind") == "purchase":
+        with COLLECTION_LOCK:
+            cache = load_collection_cache()
+        item = next(
+            (i for i in (cache.get("items") or []) if i.get("key") == original.get("purchase_key")),
+            None,
+        )
+        if item is None:
+            raise HTTPException(status_code=404, detail="This purchase is no longer in the cached collection")
+
+        task = create_task(original["url"], "purchase", "")
+        task["kind"] = "purchase"
+        task["purchase_key"] = item["key"]
+        task["title"] = item.get("album") or item.get("title") or ""
+        task["artist"] = item.get("artist") or ""
+        background_tasks.add_task(run_purchase_task, task["id"], item)
+        return {"task_id": task["id"]}
 
     task = create_task(original["url"], original["format"], original["folder"])
     background_tasks.add_task(run_download_task, task["id"], task["url"], task["format"], task["folder"])
@@ -992,6 +1014,459 @@ async def preview_release(url: str = ""):
 
 
 # --------------------------------------------------------------------------- #
+# purchased collection (the fan library on bandcamp.com)
+# --------------------------------------------------------------------------- #
+
+COOKIES_FILE = STATE_DIR / "cookies" / "cookies.txt"
+COLLECTION_FILE = STATE_DIR / "collection.json"
+
+COLLECTION_SUMMARY_URL = "https://bandcamp.com/api/fan/2/collection_summary"
+COLLECTION_ITEMS_URL = "https://bandcamp.com/api/fancollection/1/collection_items"
+
+# "9999999999::a::" means "start at the newest item", so a single POST returns
+# the whole library. Older tokens are paged; both paths are handled below.
+COLLECTION_START_TOKEN = "9999999999::a::"
+
+# Bandcamp hands out a zip per format on the redownload page. FLAC is the point
+# of this feature, so it is preferred; the rest are fallbacks for releases that
+# were not sold in lossless.
+PURCHASE_FORMAT = os.environ.get("PURCHASE_FORMAT", "flac").strip().lower()
+PURCHASE_FORMAT_ORDER = ("flac", "wav", "alac", "aiff", "mp3-320", "mp3-v0", "aac-hi", "mp3-128")
+
+FAN_ID_RE = re.compile(r'"fan_id"\s*:\s*(\d+)')
+DATA_BLOB_RE = re.compile(r'data-blob="(.*?)"\s*>', re.DOTALL)
+BCBITS_DOWNLOAD_RE = re.compile(r'https://[^"\'\s<>\\]+bcbits\.com/download[^"\'\s<>\\]*')
+
+COLLECTION_LOCK = threading.Lock()
+
+
+class CollectionAuthError(RuntimeError):
+    """Bandcamp did not accept the stored session cookies."""
+
+
+def cookies_available() -> bool:
+    try:
+        return COOKIES_FILE.is_file() and COOKIES_FILE.stat().st_size > 0
+    except OSError:
+        return False
+
+
+def bandcamp_opener() -> OpenerDirector:
+    """urllib opener that replays the exported Netscape cookie jar."""
+    if not cookies_available():
+        raise CollectionAuthError(
+            f"No session cookies found. Export your bandcamp.com cookies to {COOKIES_FILE}."
+        )
+    jar = http.cookiejar.MozillaCookieJar(str(COOKIES_FILE))
+    try:
+        jar.load(ignore_discard=True, ignore_expires=True)
+    except (OSError, http.cookiejar.LoadError) as exc:
+        raise CollectionAuthError(f"Could not parse cookies.txt: {exc}") from exc
+    if not len(jar):
+        raise CollectionAuthError("cookies.txt is empty or not in Netscape format.")
+
+    opener = build_opener(HTTPCookieProcessor(jar))
+    opener.addheaders = [
+        ("User-Agent", USER_AGENT),
+        ("Accept-Language", "en"),
+    ]
+    return opener
+
+
+def json_post(opener: OpenerDirector, url: str, payload: dict) -> dict:
+    request = UrlRequest(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json", "Accept": "application/json"},
+        method="POST",
+    )
+    with opener.open(request, timeout=30) as response:
+        body = response.read().decode("utf-8", "replace")
+    try:
+        data = json.loads(body)
+    except ValueError as exc:
+        raise CollectionAuthError(
+            "Bandcamp returned a login page instead of JSON. Refresh the cookies."
+        ) from exc
+    if isinstance(data, dict) and data.get("error"):
+        raise CollectionAuthError(str(data.get("error_message") or "Bandcamp rejected the request"))
+    return data
+
+
+def fetch_fan_id(opener: OpenerDirector) -> int:
+    data = json_post(opener, COLLECTION_SUMMARY_URL, {})
+    fan_id = data.get("fan_id")
+    if isinstance(fan_id, int) and fan_id > 0:
+        return fan_id
+
+    # Some sessions answer the summary endpoint with an empty body but still
+    # expose fan_id in the logged-in homepage blob.
+    with opener.open("https://bandcamp.com/", timeout=30) as response:
+        page = response.read().decode("utf-8", "replace")
+    match = FAN_ID_RE.search(page)
+    if not match:
+        raise CollectionAuthError("Could not determine the fan id. Are the cookies still logged in?")
+    return int(match.group(1))
+
+
+def fetch_collection_items(opener: OpenerDirector, fan_id: int) -> tuple[list[dict], dict[str, str]]:
+    items: list[dict] = []
+    redownload: dict[str, str] = {}
+    token = COLLECTION_START_TOKEN
+    seen: set[str] = set()
+
+    for _ in range(60):
+        data = json_post(
+            opener,
+            COLLECTION_ITEMS_URL,
+            {"fan_id": fan_id, "older_than_token": token, "count": 1000},
+        )
+        batch = data.get("items") or []
+        items.extend(item for item in batch if isinstance(item, dict))
+        redownload.update(
+            {str(k): str(v) for k, v in (data.get("redownload_urls") or {}).items() if v}
+        )
+
+        next_token = str(data.get("last_token") or "")
+        if not batch or not data.get("more_available") or not next_token or next_token in seen:
+            break
+        seen.add(next_token)
+        token = next_token
+
+    return items, redownload
+
+
+def first_value(mapping: dict, *keys: str):
+    for key in keys:
+        value = mapping.get(key)
+        if value not in (None, "", 0):
+            return value
+    return None
+
+
+def sale_key(item: dict) -> tuple[str, str]:
+    """Bandcamp keys redownload URLs as '<sale type><sale item id>' — usually 'p'."""
+    kind = str(first_value(item, "sale_item_type", "tralbum_type") or "").strip().lower()
+    if not kind:
+        kind = "t" if str(item.get("item_type") or "").lower() == "track" else "a"
+    item_id = first_value(item, "sale_item_id", "item_id", "tralbum_id")
+    return kind, str(item_id or "")
+
+
+def purchase_timestamp(value: str) -> float:
+    """'18 Nov 2020 22:03:25 GMT' -> epoch seconds, 0 when unparseable."""
+    if not value:
+        return 0.0
+    try:
+        return parsedate_to_datetime(value).timestamp()
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def normalize_item(item: dict, redownload: dict[str, str]) -> dict:
+    kind, item_id = sale_key(item)
+    artist = str(first_value(item, "band_name", "artist") or "Unknown Artist").strip()
+    album = str(first_value(item, "album_title", "item_title", "title") or "Unknown Album").strip()
+    title = str(first_value(item, "item_title", "title") or album).strip()
+
+    art_url = first_value(item, "item_art_url", "art_url")
+    art_id = first_value(item, "item_art_id", "art_id")
+    cover = str(art_url) if art_url else (COVER_URL.format(art_id) if art_id else None)
+
+    item_url = first_value(item, "item_url", "url") or ""
+
+    redownload_url = None
+    for candidate in (f"{kind}{item_id}", f"{kind}:{item_id}", item_id, f"{item_id}::{kind}::"):
+        if candidate and candidate in redownload:
+            redownload_url = redownload[candidate]
+            break
+
+    item_type = str(item.get("item_type") or "").strip().lower()
+    if item_type not in ("album", "track", "package"):
+        item_type = "track" if kind == "t" else "album"
+
+    return {
+        "key": f"{kind}{item_id}",
+        "kind": item_type,
+        "item_id": item_id,
+        "artist": artist,
+        "album": album,
+        "title": title,
+        "url": item_url,
+        "cover": cover,
+        "purchased": str(first_value(item, "purchased_date", "purchased") or ""),
+        "purchased_ts": purchase_timestamp(str(first_value(item, "purchased_date", "purchased") or "")),
+        "redownload_url": redownload_url,
+    }
+
+
+def local_album_keys() -> set[str]:
+    """Normalised album folder names already on disk, for the "downloaded" badge."""
+    keys: set[str] = set()
+    if not DOWNLOAD_ROOT.exists():
+        return keys
+    try:
+        entries = list(DOWNLOAD_ROOT.iterdir())
+    except OSError:
+        return keys
+    for entry in entries:
+        if not entry.is_dir():
+            continue
+        keys.add(re.sub(r"[^a-z0-9]+", "", entry.name.lower()))
+        try:
+            children = list(entry.iterdir())
+        except OSError:
+            continue
+        for child in children:
+            if child.is_dir():
+                keys.add(re.sub(r"[^a-z0-9]+", "", child.name.lower()))
+    return keys
+
+
+def album_disk_key(artist: str, album: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "", f"{artist} - {album}".lower())
+
+
+def decorate_collection(items: list[dict]) -> list[dict]:
+    on_disk = local_album_keys()
+    for item in items:
+        item["downloaded"] = album_disk_key(item["artist"], item["album"]) in on_disk
+    return items
+
+
+def load_collection_cache() -> dict:
+    try:
+        data = json.loads(COLLECTION_FILE.read_text("utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_collection_cache(data: dict) -> None:
+    temp = COLLECTION_FILE.with_suffix(".tmp")
+    temp.write_text(json.dumps(data, indent=2), "utf-8")
+    temp.replace(COLLECTION_FILE)
+
+
+def sync_collection() -> dict:
+    opener = bandcamp_opener()
+    fan_id = fetch_fan_id(opener)
+    raw_items, redownload = fetch_collection_items(opener, fan_id)
+
+    seen: set[str] = set()
+    items: list[dict] = []
+    for raw in raw_items:
+        item = normalize_item(raw, redownload)
+        if not item["item_id"] or item["key"] in seen:
+            continue
+        seen.add(item["key"])
+        items.append(item)
+
+    items.sort(key=lambda i: i.get("purchased_ts") or 0.0, reverse=True)
+    cache = {"synced_at": time.time(), "fan_id": fan_id, "items": items}
+    save_collection_cache(cache)
+    return cache
+
+
+# ---- downloading an owned purchase ---------------------------------------- #
+
+
+KNOWN_FORMAT_LABELS = {
+    "flac", "wav", "alac", "aiff", "mp3-320", "mp3-v0", "mp3-128",
+    "aac-hi", "aac", "mp3", "ogg", "opus", "original", "zip",
+}
+
+
+def walk_for_format_urls(node, found: dict[str, str], label: str | None = None) -> None:
+    """Bandcamp's redownload blob nests download links under format names.
+
+    Two shapes are seen in the wild: ``{"format": "flac", "url": ...}`` and a map
+    of ``{"flac": {"url": ...}}``. Handle both, and ignore keys that merely
+    happen to hold a URL.
+    """
+    if isinstance(node, dict):
+        explicit = node.get("format") or node.get("encoding")
+        fmt = explicit if isinstance(explicit, str) else label
+        url = node.get("url") or node.get("download_url") or node.get("href")
+        if isinstance(fmt, str) and isinstance(url, str) and "bcbits.com" in url:
+            found.setdefault(fmt.strip().lower(), html.unescape(url))
+        for key, value in node.items():
+            child_label = key if isinstance(key, str) and key.lower() in KNOWN_FORMAT_LABELS else None
+            walk_for_format_urls(value, found, child_label or (fmt if isinstance(fmt, str) else None))
+    elif isinstance(node, list):
+        for value in node:
+            walk_for_format_urls(value, found, label)
+    elif isinstance(node, str):
+        hint = label if label in KNOWN_FORMAT_LABELS else "original"
+        for url in BCBITS_DOWNLOAD_RE.findall(node):
+            found.setdefault(hint, html.unescape(url))
+
+
+def resolve_purchase_formats(opener: OpenerDirector, redownload_url: str) -> dict[str, str]:
+    request = UrlRequest(redownload_url, headers={"Accept": "text/html"})
+    with opener.open(request, timeout=40) as response:
+        page = response.read().decode("utf-8", "replace")
+
+    found: dict[str, str] = {}
+    for match in DATA_BLOB_RE.finditer(page):
+        try:
+            blob = json.loads(html.unescape(match.group(1)))
+        except ValueError:
+            continue
+        walk_for_format_urls(blob, found)
+
+    if not found:
+        for url in BCBITS_DOWNLOAD_RE.findall(page):
+            found.setdefault("original", html.unescape(url))
+
+    return found
+
+
+def choose_format(formats: dict[str, str]) -> tuple[str, str]:
+    if PURCHASE_FORMAT in formats:
+        return PURCHASE_FORMAT, formats[PURCHASE_FORMAT]
+    for name in PURCHASE_FORMAT_ORDER:
+        if name in formats:
+            return name, formats[name]
+    if not formats:
+        raise RuntimeError("Bandcamp did not expose any download links for this purchase")
+    name = sorted(formats)[0]
+    return name, formats[name]
+
+
+def safe_extract(archive: zipfile.ZipFile, target: Path) -> int:
+    """Unpack a Bandcamp zip, ignoring absolute paths and ../ escapes."""
+    safe: list[tuple[zipfile.ZipInfo, str]] = []
+    for member in archive.infolist():
+        name = member.filename.replace("\\", "/")
+        if member.is_dir() or name.startswith("/") or ".." in Path(name).parts:
+            continue
+        safe.append((member, name))
+
+    # Bandcamp wraps the release in a folder named after it, and we already
+    # created that folder. Strip the wrapper so files land one level deep.
+    tops = {name.split("/", 1)[0] for _, name in safe if "/" in name}
+    if len(tops) == 1:
+        wrapper = next(iter(tops))
+        if all(name.startswith(wrapper + "/") for _, name in safe):
+            safe = [(member, name.split("/", 1)[1]) for member, name in safe]
+
+    count = 0
+    root = target.resolve()
+    for member, name in safe:
+        destination = (root / name).resolve()
+        if root not in destination.parents:
+            continue
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        with archive.open(member) as source, destination.open("wb") as handle:
+            shutil.copyfileobj(source, handle)
+        count += 1
+    return count
+
+
+def run_purchase_download(task_id: str, item: dict) -> None:
+    """Fetch the bought release in the best available format and unpack it."""
+    output_dir: Path | None = None
+    try:
+        artist = item.get("artist") or "Unknown Artist"
+        album = item.get("album") or item.get("title") or "Unknown Album"
+        output_dir = resolve_folder(re.sub(r'[\\/:*?"<>|]+', "-", f"{artist} - {album}").strip()[:120])
+        output_dir.mkdir(parents=True, exist_ok=True)
+
+        redownload_url = item.get("redownload_url")
+        if not redownload_url:
+            raise RuntimeError(
+                "Bandcamp returned no redownload link for this purchase. "
+                "Try syncing the collection again with fresh cookies."
+            )
+
+        opener = bandcamp_opener()
+        formats = resolve_purchase_formats(opener, redownload_url)
+        fmt_name, fmt_url = choose_format(formats)
+
+        with LOCK:
+            task = TASKS.get(task_id)
+            if task is not None:
+                task["status"] = "downloading"
+                task["title"] = album
+                task["artist"] = artist
+                task["format"] = fmt_name
+
+        handle, temp_name = tempfile.mkstemp(prefix="bandcamp-purchase-", suffix=".zip")
+        os.close(handle)
+        archive_path = Path(temp_name)
+        try:
+            request = UrlRequest(fmt_url, headers={"Accept": "*/*"})
+            with opener.open(request, timeout=60) as response, archive_path.open("wb") as handle:
+                total = int(response.headers.get("Content-Length") or 0)
+                done = 0
+                while True:
+                    with LOCK:
+                        task = TASKS.get(task_id)
+                        if task is not None and task["_cancel"]:
+                            raise DownloadCancelled()
+
+                    chunk = response.read(1 << 16)
+                    if not chunk:
+                        break
+                    handle.write(chunk)
+                    done += len(chunk)
+                    if total:
+                        with LOCK:
+                            task = TASKS.get(task_id)
+                            if task is not None:
+                                task["progress"] = round(min(done / total * 100, 99.9), 1)
+
+            with LOCK:
+                task = TASKS.get(task_id)
+                if task is not None:
+                    task["status"] = "processing"
+
+            if zipfile.is_zipfile(archive_path):
+                with zipfile.ZipFile(archive_path) as archive:
+                    count = safe_extract(archive, output_dir)
+            else:
+                count = 1
+                shutil.copyfile(archive_path, output_dir / f"{album}.audio")
+        finally:
+            archive_path.unlink(missing_ok=True)
+
+        tidy_track_names(output_dir, {artist})
+
+        with LOCK:
+            task = TASKS.get(task_id)
+            if task is not None:
+                task["status"] = "completed"
+                task["progress"] = 100.0
+                task["files_total"] = count
+                task["files_done"] = count
+                task["finished_at"] = time.time()
+
+    except DownloadCancelled:
+        with LOCK:
+            task = TASKS.get(task_id)
+            if task is not None:
+                task["status"] = "cancelled"
+                task["finished_at"] = time.time()
+    except Exception as exc:  # noqa: BLE001 - surface anything the download throws
+        message = str(exc).strip() or exc.__class__.__name__
+        with LOCK:
+            task = TASKS.get(task_id)
+            if task is not None:
+                if task["_cancel"]:
+                    task["status"] = "cancelled"
+                else:
+                    task["status"] = "failed"
+                    task["error"] = message[:500]
+                task["finished_at"] = time.time()
+
+
+async def run_purchase_task(task_id: str, item: dict) -> None:
+    async with SEMAPHORE:
+        await asyncio.to_thread(run_purchase_download, task_id, item)
+
+
+# --------------------------------------------------------------------------- #
 # label / artist watch
 # --------------------------------------------------------------------------- #
 
@@ -1202,6 +1677,75 @@ async def delete_label(slug: str):
             raise HTTPException(status_code=404, detail="Unknown label")
         save_labels(remaining)
     return {"ok": True}
+
+
+# ---- purchased collection routes ------------------------------------------ #
+
+
+@app.get("/api/collection")
+async def get_collection():
+    with COLLECTION_LOCK:
+        cache = load_collection_cache()
+
+    items = cache.get("items") or []
+    if items:
+        items = await asyncio.to_thread(decorate_collection, items)
+
+    return {
+        "auth": cookies_available(),
+        "synced_at": cache.get("synced_at") or 0,
+        "fan_id": cache.get("fan_id"),
+        "count": len(items),
+        "purchased_count": sum(1 for item in items if item.get("redownload_url")),
+        "downloaded_count": sum(1 for item in items if item.get("downloaded")),
+        "items": items,
+    }
+
+
+@app.post("/api/collection/sync")
+async def sync_purchased_collection():
+    try:
+        cache = await asyncio.to_thread(sync_collection)
+    except CollectionAuthError as exc:
+        raise HTTPException(status_code=401, detail=str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001 - surface network/parse failures to the UI
+        raise HTTPException(
+            status_code=502, detail=str(exc).strip() or exc.__class__.__name__
+        ) from exc
+
+    items = await asyncio.to_thread(decorate_collection, cache.get("items") or [])
+    return {
+        "auth": True,
+        "synced_at": cache.get("synced_at") or 0,
+        "fan_id": cache.get("fan_id"),
+        "count": len(items),
+        "purchased_count": sum(1 for item in items if item.get("redownload_url")),
+        "downloaded_count": sum(1 for item in items if item.get("downloaded")),
+        "items": items,
+    }
+
+
+class PurchaseDownloadRequest(BaseModel):
+    key: str = Field(min_length=1, max_length=64)
+
+
+@app.post("/api/collection/download")
+async def download_purchase(req: PurchaseDownloadRequest, background_tasks: BackgroundTasks):
+    with COLLECTION_LOCK:
+        cache = load_collection_cache()
+
+    item = next((i for i in (cache.get("items") or []) if i.get("key") == req.key), None)
+    if item is None:
+        raise HTTPException(status_code=404, detail="Unknown collection item. Sync the collection first.")
+
+    prune_tasks()
+    task = create_task(item.get("url") or f"bandcamp://{req.key}", "purchase", "")
+    task["kind"] = "purchase"
+    task["purchase_key"] = item["key"]
+    task["title"] = item.get("album") or item.get("title") or ""
+    task["artist"] = item.get("artist") or ""
+    background_tasks.add_task(run_purchase_task, task["id"], item)
+    return {"task_id": task["id"]}
 
 
 async def background_worker():

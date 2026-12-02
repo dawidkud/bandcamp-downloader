@@ -39,7 +39,7 @@ if [[ "${SOURCE_DIR}" != "${APP_DIR}" ]]; then
     fi
   done
 fi
-mkdir -p "${APP_DIR}/downloads" "${APP_DIR}/data"
+mkdir -p "${APP_DIR}/downloads" "${APP_DIR}/data" "${APP_DIR}/data/cookies"
 
 echo "==> Building virtual environment"
 if [[ ! -x "${APP_DIR}/venv/bin/python" ]]; then
