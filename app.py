@@ -1530,6 +1530,7 @@ COVER_URL = "https://f4.bcbits.com/img/a{}_16.jpg"
 LABEL_ITEMS_RE = re.compile(r'data-client-items="(.*?)"\s*\n', re.DOTALL)
 LABEL_NAME_RE = re.compile(r'<meta property="og:site_name" content="([^"]+)"')
 LABEL_HOST_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}\.bandcamp\.com$", re.IGNORECASE)
+LABEL_LI_RE = re.compile(r'<li[^>]*data-item-id="([^"]*)"[^>]*>(.*?)</li>', re.DOTALL)
 
 LABELS_LOCK = threading.Lock()
 
@@ -1566,22 +1567,96 @@ def validate_label_host(raw: str) -> str:
     return host
 
 
-def fetch_label_releases(host: str) -> tuple[str, list[dict]]:
-    request = UrlRequest(
-        f"https://{host}/music",
-        headers={"User-Agent": USER_AGENT, "Accept-Language": "en"},
-    )
-    with urlopen(request, timeout=25) as response:
-        page = response.read().decode("utf-8", "replace")
+def fetch_label_page(host: str) -> str:
+    """Fetch a label /music page. Plain urllib works for most pages; when
+    Bandcamp's bot gate answers with a JS challenge, retry through curl_cffi's
+    browser impersonation, which yt-dlp already pulled in."""
+    url = f"https://{host}/music"
+    request = UrlRequest(url, headers={"User-Agent": USER_AGENT, "Accept-Language": "en"})
+    try:
+        with urlopen(request, timeout=25) as response:
+            page = response.read().decode("utf-8", "replace")
+    except Exception:
+        page = ""
 
-    match = LABEL_ITEMS_RE.search(page)
-    if not match:
-        raise RuntimeError("No release list found on that page")
+    if 'data-client-items="' in page or "data-item-id=" in page:
+        return page
 
     try:
-        items = json.loads(html.unescape(match.group(1)))
-    except ValueError as exc:
-        raise RuntimeError("Could not read the release list") from exc
+        from curl_cffi import requests as curl_requests  # type: ignore
+
+        for impersonate in ("safari", "chrome110", "edge"):
+            try:
+                response = curl_requests.get(
+                    url,
+                    impersonate=impersonate,
+                    headers={"Accept-Language": "en"},
+                    timeout=25,
+                )
+            except Exception:
+                continue
+            text = response.text or ""
+            if response.status_code < 400 and (
+                'data-client-items="' in text or "data-item-id=" in text
+            ):
+                return text
+    except Exception:
+        pass
+
+    return page
+
+
+def parse_label_music_grid(page: str) -> list[dict]:
+    """Fallback for pages that render a music grid without data-client-items."""
+    releases = []
+    for item_id_raw, inner in LABEL_LI_RE.findall(page):
+        kind_match = re.match(r"(album|track)-(\d+)", item_id_raw)
+        if not kind_match:
+            continue
+        kind, item_id = kind_match.group(1), kind_match.group(2)
+
+        href_match = re.search(r'href="(/(?:album|track)/[^"]+)"', inner)
+        if not href_match:
+            continue
+
+        title_match = re.search(r'<p class="title"[^>]*>(.*?)</p>', inner, re.DOTALL)
+        title_raw = title_match.group(1) if title_match else ""
+        artist_match = re.search(r'<p class="artist-override"[^>]*>(.*?)</p>', title_raw, re.DOTALL)
+        artist = html.unescape(re.sub("<[^>]+>", "", artist_match.group(1)).strip()) if artist_match else ""
+        title_raw = re.sub(r'<span class="artist-override"[^>]*>.*?</span>', "", title_raw, flags=re.DOTALL)
+        title = html.unescape(re.sub("<[^>]+>", "", title_raw).strip())
+
+        art_match = re.search(r'<img[^>]+src="(https://f4\.bcbits\.com/img/a(\d+)_\d+\.[^"]+)"', inner)
+        art_id = art_match.group(2) if art_match else None
+
+        releases.append(
+            {
+                "id": item_id,
+                "title": title,
+                "artist": artist,
+                "type": kind,
+                "page_url": href_match.group(1),
+                "art_id": art_id,
+            }
+        )
+    return releases
+
+
+def fetch_label_releases(host: str) -> tuple[str, list[dict]]:
+    page = fetch_label_page(host)
+
+    items = []
+    match = LABEL_ITEMS_RE.search(page)
+    if match:
+        try:
+            items = json.loads(html.unescape(match.group(1)))
+        except ValueError as exc:
+            raise RuntimeError("Could not read the release list") from exc
+    else:
+        items = parse_label_music_grid(page)
+
+    if not items:
+        raise RuntimeError("No release list found on that page")
 
     name_match = LABEL_NAME_RE.search(page)
     name = html.unescape(name_match.group(1)).strip() if name_match else host.split(".")[0]
