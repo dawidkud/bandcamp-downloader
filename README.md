@@ -149,8 +149,9 @@ stores the result in `data/labels.json`.
 - Releases added later are badged **New**, with a `Download N new` button and a
   `Mark seen` control that clears the badge without downloading.
 - The cover grid shows up to 16 releases, centred on the page with four columns
-  on wider screens and two on phones. The grid/list switch is per label and
-  remembered for the session.
+  on wider screens and two on phones. Label covers are 20% larger than the
+  purchased grid on desktop. The grid/list switch is per label and remembered
+  for the session.
 - Labels can be refreshed one at a time or all at once, and removed without
   touching anything on disk.
 - The page also refreshes automatically on load when the stored data is more
