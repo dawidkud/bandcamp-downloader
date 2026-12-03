@@ -104,6 +104,8 @@ you can archive the releases you own in their real lossless formats.
   you press the button.
 - Each tile is marked **Downloaded** when a folder with the same `Artist - Album`
   name already exists under `DOWNLOAD_ROOT`.
+- The collection uses the same centred grid: up to 16 covers, four columns on
+  wider screens and two on phones.
 - **Download** uses the purchase's redownload link, reads the per-format URLs out
   of the redownload page, picks the best available format, streams the zip and
   unpacks it into `DOWNLOAD_ROOT/Artist - Album/`.
@@ -146,8 +148,9 @@ stores the result in `data/labels.json`.
   releases does not flag all 200 as new.
 - Releases added later are badged **New**, with a `Download N new` button and a
   `Mark seen` control that clears the badge without downloading.
-- 16 releases are shown at a time; `Show more` pages through the rest in steps
-  of 16. The grid/list switch is per label and remembered for the session.
+- The cover grid shows up to 16 releases, centred on the page with four columns
+  on wider screens and two on phones. The grid/list switch is per label and
+  remembered for the session.
 - Labels can be refreshed one at a time or all at once, and removed without
   touching anything on disk.
 - The page also refreshes automatically on load when the stored data is more

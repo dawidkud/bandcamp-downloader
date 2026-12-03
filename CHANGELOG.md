@@ -10,7 +10,9 @@ served by `GET /api/health` and shown in the footer of the UI.
 - **Status tiles and view navigation.** The four top cards show live counts for
   the queue, purchases, watched labels and library, and act as navigation
   between the Download, Purchased, Labels and Library views.
-- **Compact cover grids.** Label and purchased release grids use 3/4/6 columns.
+- **Compact cover grids.** Label and purchased release grids show up to 16
+  covers in a centred 4-column grid (2 columns on phones) at the same cover
+  size as before.
 - **Blue and Green themes** join Violet, Teal, Amber and Rose. The existing
   palettes were rebalanced so every button and hover state keeps white text at
   AA contrast, and status tile rings follow the active theme.

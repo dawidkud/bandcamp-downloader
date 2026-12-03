@@ -294,7 +294,7 @@
 
                     <!-- grid -->
                     <div x-show="labelViewFor(label.slug) === 'grid'" x-cloak
-                         class="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">
+                         class="mx-auto grid max-w-[282px] grid-cols-2 gap-2 sm:max-w-[573px] sm:grid-cols-4">
                         <template x-for="release in visibleReleases(label)" :key="release.id">
                             <div class="group relative">
                                 <a :href="release.url" target="_blank" rel="noopener noreferrer"
@@ -382,18 +382,7 @@
                         </template>
                     </div>
 
-                    <div x-show="label.releases.length > 16" x-cloak class="mt-3 flex justify-center">
-                        <button type="button" x-show="visibleReleases(label).length < label.releases.length"
-                                @click="showMore(label)"
-                                class="rounded-lg border border-zinc-800 px-3 py-1.5 text-xs font-medium text-zinc-400 hover:border-zinc-700 hover:text-zinc-200">
-                            <span x-text="`Show more (${visibleReleases(label).length} of ${label.releases.length})`"></span>
-                        </button>
-                        <button type="button" x-show="visibleReleases(label).length >= label.releases.length"
-                                @click="collapseLabel(label)"
-                                class="rounded-lg border border-zinc-800 px-3 py-1.5 text-xs font-medium text-zinc-400 hover:border-zinc-700 hover:text-zinc-200">
-                            Show less
-                        </button>
-                    </div>
+
                 </div>
             </template>
         </div>
@@ -437,7 +426,7 @@
             <p class="mb-4 text-xs text-zinc-400"
                x-text="`${collection.downloaded_count} downloaded · ${collection.count - collection.downloaded_count} not downloaded · synced ${ageLabel(collection.synced_at)}`"></p>
 
-            <div class="grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-6">
+            <div class="mx-auto grid max-w-[280px] grid-cols-2 gap-3 sm:max-w-[572px] sm:grid-cols-4">
                 <template x-for="item in visiblePurchases()" :key="item.key">
                     <div class="group flex flex-col overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900/60">
                         <div class="relative aspect-square overflow-hidden bg-zinc-800">
@@ -470,12 +459,7 @@
                 </template>
             </div>
 
-            <div x-show="visiblePurchases().length < filteredPurchases().length" x-cloak class="mt-4 flex justify-center">
-                <button type="button" @click="collection.limit += 24"
-                        class="rounded-lg border border-zinc-700 px-3 py-1.5 text-xs font-medium text-zinc-300 hover:bg-zinc-800">
-                    <span x-text="`${t('collection.showmore')} (${visiblePurchases().length}/${filteredPurchases().length})`"></span>
-                </button>
-            </div>
+
         </div>
     </section>
 
@@ -732,7 +716,6 @@
             'collection.downloaded': 'Downloaded',
             'collection.queued': 'Queued',
             'collection.search': 'Search purchases',
-            'collection.showmore': 'Show more',
             'library.title': 'Library',
             'library.refresh': 'Refresh',
             'library.empty': 'Nothing downloaded yet.',
@@ -773,7 +756,6 @@
             'collection.downloaded': 'Pobrane',
             'collection.queued': 'W kolejce',
             'collection.search': 'Szukaj w zakupach',
-            'collection.showmore': 'Pokaż więcej',
             'library.title': 'Biblioteka',
             'library.refresh': 'Odśwież',
             'library.empty': 'Brak pobranych utworów.',
@@ -804,7 +786,6 @@
             labelsBusy: false,
             queued: {},
             labelView: {},
-            labelLimit: {},
             autoRefreshedLabels: false,
             themeOptions: [
                 { id: 'theme-violet', name: 'Violet', color: '#6d28d9', swatch: 'linear-gradient(135deg, #6d28d9, #a78bfa)' },
@@ -849,8 +830,7 @@
                 items: [],
                 busy: false,
                 error: '',
-                filter: '',
-                limit: 24
+                filter: ''
             },
             collectionQueued: {},
             library: [],
@@ -973,7 +953,7 @@
             },
 
             visiblePurchases() {
-                return this.filteredPurchases().slice(0, this.collection.limit);
+                return this.filteredPurchases().slice(0, 16);
             },
 
             purchaseQueued(item) {
@@ -1225,8 +1205,7 @@
             },
 
             visibleReleases(label) {
-                const limit = this.labelLimit[label.slug] || 16;
-                return label.releases.slice(0, limit);
+                return label.releases.slice(0, 16);
             },
 
             labelViewFor(slug) {
@@ -1235,17 +1214,6 @@
 
             setLabelView(slug, mode) {
                 this.labelView = { ...this.labelView, [slug]: mode };
-            },
-
-            showMore(label) {
-                const current = this.labelLimit[label.slug] || 16;
-                this.labelLimit = { ...this.labelLimit, [label.slug]: current + 16 };
-            },
-
-            collapseLabel(label) {
-                const next = { ...this.labelLimit };
-                delete next[label.slug];
-                this.labelLimit = next;
             },
 
             ageLabel(timestamp) {
