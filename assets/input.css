@@ -52,25 +52,25 @@
 
   /* ---------- themes: background tone + accent hues ---------- */
   .theme-violet {
-    --accent: #7c3aed;
-    --accent-hover: #8b5cf6;
-    --accent-text: #c4b5fd;
-    --accent-soft: rgba(124, 58, 237, 0.16);
-    --accent-soft-strong: rgba(124, 58, 237, 0.26);
+    --accent: #6d28d9;
+    --accent-hover: #7c3aed;
+    --accent-text: #ddd6fe;
+    --accent-soft: rgba(109, 40, 217, 0.18);
+    --accent-soft-strong: rgba(109, 40, 217, 0.3);
     --accent-glow: rgba(124, 58, 237, 0.35);
-    --bg-base: #0d0a15;
-    --bg-top: rgba(124, 58, 237, 0.35);
-    --bg-bottom: rgba(88, 28, 135, 0.25);
+    --bg-base: #0c0916;
+    --bg-top: rgba(109, 40, 217, 0.32);
+    --bg-bottom: rgba(91, 33, 182, 0.24);
     --card-bg: rgba(22, 16, 36, 0.75);
     --card-border: rgba(167, 139, 250, 0.14);
   }
 
   .theme-teal {
-    --accent: #0f766e;
-    --accent-hover: #0d9488;
+    --accent: #115e59;
+    --accent-hover: #0f766e;
     --accent-text: #5eead4;
-    --accent-soft: rgba(15, 118, 110, 0.2);
-    --accent-soft-strong: rgba(15, 118, 110, 0.32);
+    --accent-soft: rgba(17, 94, 89, 0.22);
+    --accent-soft-strong: rgba(15, 118, 110, 0.34);
     --accent-glow: rgba(20, 184, 166, 0.32);
     --bg-base: #041212;
     --bg-top: rgba(15, 118, 110, 0.35);
@@ -80,11 +80,11 @@
   }
 
   .theme-amber {
-    --accent: #b45309;
-    --accent-hover: #d97706;
-    --accent-text: #fcd34d;
-    --accent-soft: rgba(180, 83, 9, 0.2);
-    --accent-soft-strong: rgba(180, 83, 9, 0.32);
+    --accent: #92400e;
+    --accent-hover: #b45309;
+    --accent-text: #fde68a;
+    --accent-soft: rgba(146, 64, 14, 0.22);
+    --accent-soft-strong: rgba(180, 83, 9, 0.34);
     --accent-glow: rgba(245, 158, 11, 0.3);
     --bg-base: #140d05;
     --bg-top: rgba(180, 83, 9, 0.35);
@@ -94,17 +94,45 @@
   }
 
   .theme-rose {
-    --accent: #be123c;
-    --accent-hover: #e11d48;
-    --accent-text: #fda4af;
-    --accent-soft: rgba(190, 18, 60, 0.18);
-    --accent-soft-strong: rgba(190, 18, 60, 0.3);
+    --accent: #9f1239;
+    --accent-hover: #be123c;
+    --accent-text: #fecdd3;
+    --accent-soft: rgba(159, 18, 57, 0.2);
+    --accent-soft-strong: rgba(190, 18, 60, 0.32);
     --accent-glow: rgba(244, 63, 94, 0.32);
     --bg-base: #15060b;
     --bg-top: rgba(190, 18, 60, 0.35);
     --bg-bottom: rgba(136, 19, 55, 0.25);
     --card-bg: rgba(32, 12, 20, 0.75);
     --card-border: rgba(251, 113, 133, 0.14);
+  }
+
+  .theme-blue {
+    --accent: #1d4ed8;
+    --accent-hover: #2563eb;
+    --accent-text: #bfdbfe;
+    --accent-soft: rgba(29, 78, 216, 0.2);
+    --accent-soft-strong: rgba(37, 99, 235, 0.32);
+    --accent-glow: rgba(59, 130, 246, 0.32);
+    --bg-base: #070c1a;
+    --bg-top: rgba(29, 78, 216, 0.32);
+    --bg-bottom: rgba(30, 64, 175, 0.25);
+    --card-bg: rgba(12, 20, 40, 0.75);
+    --card-border: rgba(147, 197, 253, 0.14);
+  }
+
+  .theme-green {
+    --accent: #166534;
+    --accent-hover: #15803d;
+    --accent-text: #bbf7d0;
+    --accent-soft: rgba(22, 101, 52, 0.22);
+    --accent-soft-strong: rgba(21, 128, 61, 0.34);
+    --accent-glow: rgba(34, 197, 94, 0.3);
+    --bg-base: #061209;
+    --bg-top: rgba(22, 101, 52, 0.32);
+    --bg-bottom: rgba(20, 83, 45, 0.25);
+    --card-bg: rgba(10, 28, 18, 0.75);
+    --card-border: rgba(134, 239, 172, 0.14);
   }
 
   /* ---------- surface ---------- */
@@ -154,6 +182,10 @@
 
   body :is(.bg-indigo-500\/20, .hover\:bg-indigo-500\/20:hover) {
     background-color: var(--accent-soft-strong);
+  }
+
+  body :is(.ring-indigo-500\/50, .ring-sky-500\/50, .ring-fuchsia-500\/50, .ring-emerald-500\/50) {
+    --tw-ring-color: var(--accent-text);
   }
 
   .field:focus {

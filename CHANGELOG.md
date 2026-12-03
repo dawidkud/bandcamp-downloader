@@ -3,6 +3,28 @@
 All notable changes to this project are recorded here. The version is also
 served by `GET /api/health` and shown in the footer of the UI.
 
+## 1.4 — 2026-12-03
+
+### Added
+
+- **Status tiles and view navigation.** The four top cards show live counts for
+  the queue, purchases, watched labels and library, and act as navigation
+  between the Download, Purchased, Labels and Library views.
+- **Compact cover grids.** Label and purchased release grids use 3/4/6 columns.
+- **Blue and Green themes** join Violet, Teal, Amber and Rose. The existing
+  palettes were rebalanced so every button and hover state keeps white text at
+  AA contrast, and status tile rings follow the active theme.
+
+### Changed
+
+- The header new-release ticker was removed; unseen releases are now shown on
+  the Labels status tile and on each label card.
+
+### Fixed
+
+- Label watch works on pages served behind Bandcamp's JS bot challenge and on
+  pages using the newer `music-grid` markup instead of `data-client-items`.
+
 ## 1.3 — 2026-12-02
 
 Your own Bandcamp library, not just other people's labels.

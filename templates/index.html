@@ -34,26 +34,6 @@
                             :class="theme === option.id ? 'border-white ring-2 ring-white/25 scale-110' : 'border-zinc-700/50'"></button>
                 </template>
             </div>
-            <div class="relative group" x-show="newReleasesCount() > 0" x-cloak>
-                <div class="flex items-center gap-1.5 rounded-full bg-zinc-800/80 px-3 py-1 text-[11px] font-bold text-zinc-300 cursor-help border border-zinc-700">
-                    <span class="relative flex h-2 w-2" aria-hidden="true">
-                        <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-75"></span>
-                        <span class="relative inline-flex h-2 w-2 rounded-full bg-emerald-500"></span>
-                    </span>
-                    <span x-text="lang === 'pl' ? `${newReleasesCount()} nowych` : `${newReleasesCount()} new`"></span>
-                </div>
-                <div class="absolute right-0 top-full mt-2 w-64 glass-card rounded-xl p-3 shadow-2xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-[60] origin-top-right">
-                    <p class="mb-2 text-xs font-semibold text-zinc-200" x-text="lang === 'pl' ? 'Nowe wydania:' : 'New releases:'"></p>
-                    <ul class="space-y-1.5">
-                        <template x-for="label in labels.filter(l => l.new_count > 0)" :key="label.slug">
-                            <li class="flex items-center justify-between text-xs">
-                                <span class="truncate text-zinc-400" x-text="label.name"></span>
-                                <span class="font-bold text-emerald-400" x-text="`+${label.new_count}`"></span>
-                            </li>
-                        </template>
-                    </ul>
-                </div>
-            </div>
             <button @click="toggleLang()" class="text-xs font-medium text-zinc-400 hover:text-indigo-400" x-text="lang === 'en' ? 'PL' : 'EN'"></button>
             <span class="inline-flex items-center gap-2 rounded-full border border-zinc-700 bg-zinc-800/60 px-3 py-1.5 text-xs font-medium text-zinc-300">
                 <span class="h-2 w-2 rounded-full" :class="health.online ? 'bg-emerald-400' : 'bg-red-400'" aria-hidden="true"></span>
@@ -826,16 +806,17 @@
             labelView: {},
             labelLimit: {},
             autoRefreshedLabels: false,
-            newReleasesTicker: [],
             themeOptions: [
-                { id: 'theme-violet', name: 'Violet', color: '#7c3aed', swatch: 'linear-gradient(135deg, #7c3aed, #a78bfa)' },
-                { id: 'theme-teal', name: 'Teal', color: '#0f766e', swatch: 'linear-gradient(135deg, #0f766e, #2dd4bf)' },
-                { id: 'theme-amber', name: 'Amber', color: '#b45309', swatch: 'linear-gradient(135deg, #b45309, #fbbf24)' },
-                { id: 'theme-rose', name: 'Rose', color: '#be123c', swatch: 'linear-gradient(135deg, #be123c, #fb7185)' }
+                { id: 'theme-violet', name: 'Violet', color: '#6d28d9', swatch: 'linear-gradient(135deg, #6d28d9, #a78bfa)' },
+                { id: 'theme-teal', name: 'Teal', color: '#115e59', swatch: 'linear-gradient(135deg, #115e59, #2dd4bf)' },
+                { id: 'theme-blue', name: 'Blue', color: '#1d4ed8', swatch: 'linear-gradient(135deg, #1d4ed8, #60a5fa)' },
+                { id: 'theme-green', name: 'Green', color: '#166534', swatch: 'linear-gradient(135deg, #166534, #4ade80)' },
+                { id: 'theme-amber', name: 'Amber', color: '#92400e', swatch: 'linear-gradient(135deg, #92400e, #fbbf24)' },
+                { id: 'theme-rose', name: 'Rose', color: '#9f1239', swatch: 'linear-gradient(135deg, #9f1239, #fb7185)' }
             ],
             theme: (() => {
                 const saved = localStorage.getItem('theme');
-                const valid = ['theme-violet', 'theme-teal', 'theme-amber', 'theme-rose'];
+                const valid = ['theme-violet', 'theme-teal', 'theme-blue', 'theme-green', 'theme-amber', 'theme-rose'];
                 return valid.includes(saved) ? saved : 'theme-violet';
             })(),
             setTheme(t) {

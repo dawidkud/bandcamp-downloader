@@ -3,12 +3,11 @@
 A small self-hosted web app for archiving Bandcamp music. Built to run in a
 lightweight Proxmox LXC container, no external services required.
 
-Current version: **1.2** — see [CHANGELOG.md](CHANGELOG.md).
+Current version: **1.4** — see [CHANGELOG.md](CHANGELOG.md).
 
 ![The app: new download form, storage, a watched label with its cover grid, and the library](docs/screenshot.png)
 
-*New download form with format picker, storage panel, the new-release ticker,
-two watched labels and the library.*
+*Status tiles, the new download form, storage panel, watched labels and library.*
 
 ## What it does
 
@@ -30,11 +29,11 @@ two watched labels and the library.*
 - A web player streams a **preview** of any release in the browser. The Bandcamp
   CDN stream goes straight to the audio element, nothing is written to disk.
   Track list, seek, prev/next and media-session support included.
-- Four colour themes and an English/Polish toggle, both remembered per browser.
+- Six colour themes and an English/Polish toggle, both remembered per browser.
 
 ## Interface
 
-**Themes.** Violet, Teal, Amber and Rose. The layout uses a neutral near-black
+**Themes.** Violet, Teal, Blue, Green, Amber and Rose. The layout uses a neutral near-black
 surface with theme-driven radial gradients that tint the entire background and
 card surfaces. The accent hue also drives the logo, buttons, links, focus rings,
 progress bars, chips and the tab favicon. The choice lives in `localStorage`, so
@@ -43,10 +42,8 @@ each browser keeps its own.
 **Language.** EN and PL switch every label, button and empty state in the UI.
 Also stored per browser.
 
-**New-release ticker.** When watched labels have releases you have not seen yet,
-a pulsing count appears in the header. **Hovering** over it shows a summary of
-which labels have new music. It reads from the same state as the per-label "New"
-badges, so it needs no extra request.
+**New releases.** The Labels tile shows the total number of unseen releases;
+each watched label also carries its own "New" badge and a per-label counter.
 
 **Keyboard.** With the player open: `Space` toggles playback, `←`/`→` seek ten
 seconds, `Esc` closes the player. Key presses inside form fields and on buttons
