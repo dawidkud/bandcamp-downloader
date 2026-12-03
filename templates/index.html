@@ -62,22 +62,6 @@
         </div>
     </header>
 
-    <nav class="mb-4 flex flex-wrap gap-2" aria-label="Sections">
-        <template x-for="item in navItems()" :key="item.id">
-            <button type="button" @click="go(item.id)"
-                    :aria-current="view === item.id ? 'page' : undefined"
-                    class="rounded-full px-4 py-2 text-sm font-medium transition"
-                    :class="view === item.id
-                        ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/20'
-                        : 'border border-zinc-700/80 bg-zinc-900/40 text-zinc-300 hover:border-zinc-600 hover:text-zinc-100'">
-                <span x-text="item.label"></span>
-                <span x-show="item.id === 'purchases' && collection.count" x-cloak class="ml-1 text-xs opacity-75" x-text="collection.count"></span>
-                <span x-show="item.id === 'labels' && labels.length" x-cloak class="ml-1 text-xs opacity-75" x-text="labels.length"></span>
-                <span x-show="item.id === 'library' && library.length" x-cloak class="ml-1 text-xs opacity-75" x-text="library.length"></span>
-            </button>
-        </template>
-    </nav>
-
     <div class="mb-8 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <button type="button" @click="go('download')" class="glass-card group rounded-2xl p-4 text-left transition hover:border-zinc-600"
                 :class="view === 'download' ? 'ring-1 ring-indigo-500/50' : ''">
@@ -828,14 +812,6 @@
             go(view) {
                 this.view = view;
                 localStorage.setItem('view', view);
-            },
-            navItems() {
-                return [
-                    { id: 'download', label: this.t('nav.download') },
-                    { id: 'purchases', label: this.t('nav.purchased') },
-                    { id: 'labels', label: this.t('nav.labels') },
-                    { id: 'library', label: this.t('nav.library') }
-                ];
             },
             form: { url: '', format: 'original', folder: '' },
             loading: false,

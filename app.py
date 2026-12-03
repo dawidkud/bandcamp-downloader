@@ -46,7 +46,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 
 BASE_DIR = Path(__file__).resolve().parent
 
-VERSION = "1.3"
+VERSION = "1.4"
 AUTO_DOWNLOAD_ENABLED = os.environ.get("AUTO_DOWNLOAD", "false").lower() == "true"
 CHECK_INTERVAL = int(os.environ.get("CHECK_INTERVAL", "21600"))
 
